@@ -186,6 +186,10 @@ export class SDK {
     return this.userSDK.parseJwtToken(token)
   }
 
+  public parseMcpIdentityToken(token: string, audience?: string) {
+    return this.userSDK.parseMcpIdentityToken(token, audience)
+  }
+
   public async getUsers() {
     return await this.userSDK.getUsers()
   }

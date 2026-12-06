@@ -32,6 +32,37 @@ export const DefaultJwtAlgorithms: jwt.Algorithm[] = [
   'ES512',
 ]
 
+export interface ActClaim {
+  sub: string
+  client_id?: string
+  agent?: string
+  act?: ActClaim
+}
+
+export interface McpIdentityClaims {
+  iss: string
+  sub: string
+  aud: string[]
+  iat: number
+  nbf: number
+  exp: number
+  jti: string
+  tokenType: string
+  mcp_server: string
+  trace_id: string
+  tool?: string
+  azp?: string
+  agent?: string
+  act?: ActClaim
+  owner?: string
+  name?: string
+  preferred_username?: string
+  displayName?: string
+  email?: string
+  groups?: string[]
+  roles?: string[]
+}
+
 export interface User {
   owner: string
   name: string
@@ -360,6 +391,29 @@ export class UserSDK {
     return jwt.verify(token, this.config.certificate, {
       algorithms: this.config.algorithms ?? DefaultJwtAlgorithms,
     }) as User
+  }
+
+  // parseMcpIdentityToken verifies the identity token that the Casdoor MCP gateway attaches to the requests it forwards
+  // to an MCP server. If audience is set, it must be one of the token's audiences (the MCP server's URL).
+  public parseMcpIdentityToken(token: string, audience?: string) {
+    token = token.trim()
+    if (token.slice(0, 7).toLowerCase() === 'bearer ') {
+      token = token.slice(7).trim()
+    }
+
+    const claims = jwt.verify(token, this.config.certificate, {
+      algorithms: this.config.algorithms ?? DefaultJwtAlgorithms,
+      audience: audience || undefined,
+    }) as McpIdentityClaims
+    if (typeof claims !== 'object' || typeof claims.exp !== 'number') {
+      throw new Error('invalid MCP identity token')
+    }
+    if (claims.tokenType !== 'mcp-identity') {
+      throw new Error(
+        `invalid token type: ${claims.tokenType}, expected: mcp-identity`,
+      )
+    }
+    return claims
   }
 
   public async getUsers() {

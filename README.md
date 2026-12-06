@@ -184,6 +184,33 @@ console.log(user.name, user.email, user.owner)
 
 `parseJwtToken()` verifies the signature and the expiration of the token with the certificate, and throws an error when the token is invalid.
 
+### Verify the MCP gateway identity token
+
+When an MCP server in Casdoor has an identity header configured (e.g. `X-Casdoor-Identity`), the Casdoor MCP gateway attaches a short-lived JWT describing the caller to every request it forwards. Verify it with the certificate of the MCP server's application, and pass the MCP server's URL as the audience:
+
+```typescript
+app.post('/mcp', (req, res) => {
+  let claims
+  try {
+    claims = sdk.parseMcpIdentityToken(
+      req.header('X-Casdoor-Identity') ?? '',
+      'https://mcp.example.com/mcp',
+    )
+  } catch (e) {
+    return res.status(401).send(String(e))
+  }
+
+  console.log(claims.sub, claims.tool, claims.trace_id)
+  console.log(claims.groups, claims.roles)
+  if (claims.act) {
+    console.log('acting agent:', claims.act.agent, claims.act.client_id)
+  }
+  // ...
+})
+```
+
+A leading `Bearer ` is accepted, so the value of an `Authorization` header can be passed as is. It throws an error if the signature is invalid, the token has expired, its `tokenType` is not `mcp-identity`, or the audience doesn't match.
+
 ### Password Grant and Impersonation
 
 ```typescript
@@ -409,7 +436,7 @@ await sdk.deleteMfa('my-organization', 'alice')
 
 | Object           | Methods                                                                                                                         |
 |------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| **Auth**         | `getAuthToken`, `getOAuthTokenByPassword`, `impersonateUser`, `refreshToken`, `introspectToken`, `parseJwtToken`, `logout`, `logoutCurrentSession`, `withAccessToken`, `getAccount` |
+| **Auth**         | `getAuthToken`, `getOAuthTokenByPassword`, `impersonateUser`, `refreshToken`, `introspectToken`, `parseJwtToken`, `parseMcpIdentityToken`, `logout`, `logoutCurrentSession`, `withAccessToken`, `getAccount` |
 | **URL**          | `getSignInUrl`, `getSignUpUrl`, `getUserProfileUrl`, `getMyProfileUrl`                                                          |
 | **User**         | CRUD + pagination, `getUserByEmail`, `getUserByPhone`, `getUserByUserId`, `getSortedUsers`, `getGlobalUsers`, `getUserCount`, `updateUserForColumns`, `updateUserById`, `updateUserByUserId`, `checkUserPassword`, `setPassword` |
 | **Organization** | CRUD, `getOrganizationNames`                                                                                                    |
