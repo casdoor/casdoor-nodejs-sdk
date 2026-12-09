@@ -22,6 +22,15 @@ import { CasdoorResponse, getId, getOwner } from './util'
 import { CasdoorMfaProps } from './mfa'
 import { Role } from './role'
 import { Permission } from './permission'
+import {
+  getJwtHeaderAlgorithm,
+  isPqcJwtAlgorithm,
+  PqcJwtAlgorithms,
+  verifyPqcJwt,
+} from './pqc'
+
+export { PqcJwtAlgorithms } from './pqc'
+export type { PqcJwtAlgorithm } from './pqc'
 
 // the algorithms Casdoor can sign JWT with, see the cert's Crypto Algorithm in Casdoor
 export const DefaultJwtAlgorithms: jwt.Algorithm[] = [
@@ -387,10 +396,29 @@ export class UserSDK {
     return this.getOAuthTokenByPassword(username, masterPassword)
   }
 
-  public parseJwtToken(token: string) {
+  // verifyJwt verifies a token with the configured certificate. ML-DSA and composite ML-DSA tokens are verified by the
+  // SDK itself, the others by jsonwebtoken.
+  private verifyJwt(token: string, audience?: string) {
+    const algorithms: string[] = this.config.algorithms ?? [
+      ...DefaultJwtAlgorithms,
+      ...PqcJwtAlgorithms,
+    ]
+    if (isPqcJwtAlgorithm(getJwtHeaderAlgorithm(token))) {
+      return verifyPqcJwt(token, this.config.certificate, algorithms, {
+        audience,
+      })
+    }
+
     return jwt.verify(token, this.config.certificate, {
-      algorithms: this.config.algorithms ?? DefaultJwtAlgorithms,
-    }) as User
+      algorithms: algorithms.filter(
+        (alg) => !isPqcJwtAlgorithm(alg),
+      ) as jwt.Algorithm[],
+      audience,
+    })
+  }
+
+  public parseJwtToken(token: string) {
+    return this.verifyJwt(token) as User
   }
 
   // parseMcpIdentityToken verifies the identity token that the Casdoor MCP gateway attaches to the requests it forwards
@@ -401,10 +429,10 @@ export class UserSDK {
       token = token.slice(7).trim()
     }
 
-    const claims = jwt.verify(token, this.config.certificate, {
-      algorithms: this.config.algorithms ?? DefaultJwtAlgorithms,
-      audience: audience || undefined,
-    }) as McpIdentityClaims
+    const claims = this.verifyJwt(
+      token,
+      audience || undefined,
+    ) as McpIdentityClaims
     if (typeof claims !== 'object' || typeof claims.exp !== 'number') {
       throw new Error('invalid MCP identity token')
     }

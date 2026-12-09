@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import type { Algorithm } from 'jsonwebtoken'
+import type { PqcJwtAlgorithm } from './pqc'
 
 // the configuration of the SDK
 export interface Config {
@@ -23,5 +24,5 @@ export interface Config {
   orgName: string
   appName?: string
   // JWT signing algorithms accepted by parseJwtToken, defaults to all algorithms Casdoor can sign with
-  algorithms?: Algorithm[]
+  algorithms?: (Algorithm | PqcJwtAlgorithm)[]
 }
